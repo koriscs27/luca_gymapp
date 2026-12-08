@@ -150,7 +150,6 @@ config :logger, :default_formatter,
 
 # Use Jason for JSON parsing in Phoenix
 config :phoenix, :json_library, Jason
-config :phoenix_live_view, :colocated_js, disable_symlink_warning: true
 
 config :ueberauth, Ueberauth,
   providers: [

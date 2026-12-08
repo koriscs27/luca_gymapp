@@ -12,7 +12,6 @@ defmodule LucaGymapp.Application do
       LucaGymapp.Repo,
       LucaGymapp.Bookings.AdminDraftStore,
       {Task.Supervisor, name: LucaGymapp.InvoiceTaskSupervisor},
-      {Task.Supervisor, name: LucaGymapp.GoogleCalendarTaskSupervisor},
       {DNSCluster, query: Application.get_env(:luca_gymapp, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: LucaGymapp.PubSub},
       # Start a worker by calling: LucaGymapp.Worker.start_link(arg)
