@@ -12,6 +12,61 @@ defmodule LucaGymappWeb.PageControllerTest do
   alias LucaGymapp.SeasonPasses
   alias LucaGymapp.SeasonPasses.SeasonPass
 
+  test "coupon verification returns discounted HUF price and normalizes the code", %{conn: conn} do
+    previous_codes = Application.get_env(:luca_gymapp, :coupon_codes)
+    on_exit(fn -> Application.put_env(:luca_gymapp, :coupon_codes, previous_codes) end)
+    Application.put_env(:luca_gymapp, :coupon_codes, [%{name: "  HALFOFF ", discount: 0.5}])
+
+    conn =
+      conn
+      |> put_req_header("accept", "text/html")
+      |> get(~p"/berletek/verify-coupon?pass_name=10_alkalmas_berlet&coupon_code=halfoff")
+
+    assert json_response(conn, 200) == %{
+             "valid" => true,
+             "price_huf" => 30_000,
+             "message" => "Kuponkód elfogadva."
+           }
+  end
+
+  test "discounted pass purchase persists the discounted price", %{conn: conn} do
+    previous_codes = Application.get_env(:luca_gymapp, :coupon_codes)
+    on_exit(fn -> Application.put_env(:luca_gymapp, :coupon_codes, previous_codes) end)
+    Application.put_env(:luca_gymapp, :coupon_codes, [%{name: "HALFOFF", discount: 0.5}])
+
+    {:ok, user} =
+      LucaGymapp.Accounts.create_user(%{
+        email: "coupon-#{System.unique_integer([:positive])}@example.com",
+        name: "Coupon User",
+        billing_country: "HU",
+        billing_zip: "1111",
+        billing_city: "Budapest",
+        billing_address: "Main street 1"
+      })
+
+    conn =
+      conn
+      |> init_test_session(%{user_id: user.id})
+      |> post(~p"/berletek/purchase", %{
+        "pass_name" => "10_alkalmas_berlet",
+        "coupon_code" => " halfoff ",
+        "accept_aszf" => "true"
+      })
+
+    assert redirected_to(conn) == ~p"/berletek"
+    pass = Repo.get_by!(SeasonPass, user_id: user.id)
+    assert pass.purchase_price == 30_000
+  end
+
+  test "pass modal contains coupon verification and price targets", %{conn: conn} do
+    user = %User{email: "coupon-modal@example.com", name: "Coupon Modal"} |> Repo.insert!()
+    conn = conn |> init_test_session(%{user_id: user.id}) |> get(~p"/berletek")
+    html = html_response(conn, 200)
+    assert html =~ "Kuponkód"
+    assert html =~ "data-verify-coupon"
+    assert html =~ "data-original-price=\"60000\""
+  end
+
   test "GET /", %{conn: conn} do
     conn = get(conn, ~p"/")
     html = html_response(conn, 200)
@@ -212,9 +267,9 @@ defmodule LucaGymappWeb.PageControllerTest do
       |> LazyHTML.query_by_id("passes-personal-section")
       |> LazyHTML.text()
 
-    assert String.contains?(personal_text, "8 000 Ft")
-    assert String.contains?(personal_text, "18 000 Ft")
-    assert String.contains?(personal_text, "33 000 Ft")
+    assert String.contains?(personal_text, "10 000 Ft")
+    assert String.contains?(personal_text, "45 000 Ft")
+    assert String.contains?(personal_text, "80 000 Ft")
   end
 
   test "purchase shows specific error when user already has active pass in category", %{
@@ -669,6 +724,58 @@ defmodule LucaGymappWeb.PageControllerTest do
 
     assert Repo.get(CalendarSlot, slot.id)
     assert Repo.get!(PersonalBooking, booking.id).status == "booked"
+  end
+
+  test "admin upload ignores stale deleted slots and still applies remaining drafts", %{
+    conn: conn
+  } do
+    admin =
+      %User{
+        email: "stale-delete-upload-admin@example.com",
+        password_hash: "hash",
+        admin: true,
+        email_confirmed_at: DateTime.utc_now() |> DateTime.truncate(:second)
+      }
+      |> Repo.insert!()
+
+    monday = Date.beginning_of_week(Date.utc_today(), :monday)
+    deleted_start = DateTime.new!(monday, ~T[08:00:00], "Etc/UTC")
+    deleted_end = DateTime.new!(monday, ~T[09:00:00], "Etc/UTC")
+    added_start = DateTime.new!(monday, ~T[09:00:00], "Etc/UTC")
+    added_end = DateTime.new!(monday, ~T[10:00:00], "Etc/UTC")
+
+    deleted_slot = insert_calendar_slot("personal", deleted_start, deleted_end)
+
+    added_slot = %CalendarSlot{
+      slot_type: "personal",
+      start_time: added_start,
+      end_time: added_end
+    }
+
+    :ok = AdminDraftStore.mark_delete(admin.id, :personal, deleted_slot.id)
+    {:ok, _} = Repo.delete(deleted_slot)
+    :ok = AdminDraftStore.add_slot(admin.id, :personal, added_slot)
+
+    conn =
+      conn
+      |> init_test_session(%{user_id: admin.id})
+      |> post(~p"/foglalas/admin/upload", %{
+        "admin_upload" => %{
+          "type" => "personal",
+          "week" => "0"
+        }
+      })
+
+    assert redirected_to(conn) == ~p"/admin/foglalas?week=0"
+    assert Phoenix.Flash.get(conn.assigns.flash, :info)
+
+    assert Repo.get(CalendarSlot, deleted_slot.id) == nil
+
+    assert Repo.get_by(CalendarSlot,
+             slot_type: "personal",
+             start_time: added_start,
+             end_time: added_end
+           )
   end
 
   test "admin upload next month fills both types and skips already occupied days", %{conn: conn} do

@@ -20,7 +20,7 @@ defmodule LucaGymapp.Payments.SzamlazzClient do
       {:ok, xml} ->
         case Req.post(config.base_url,
                form_multipart: [
-                 {"action-xmlagentxmlfile",
+                 {:"action-xmlagentxmlfile",
                   {xml, filename: "invoice.xml", content_type: "text/xml"}}
                ],
                receive_timeout: config.timeout_ms,
