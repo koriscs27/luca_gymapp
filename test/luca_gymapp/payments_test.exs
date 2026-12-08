@@ -6,18 +6,24 @@ defmodule LucaGymapp.PaymentsTest do
   alias LucaGymapp.Payments.Payment
   alias LucaGymapp.Payments.SzamlazzClient
   alias LucaGymapp.Repo
+  alias LucaGymapp.SeasonPasses
   alias LucaGymapp.SeasonPasses.SeasonPass
 
-  test "discounted amount is sent to Barion, persisted, and used for the invoice" do
+  test "coupon discount is sent to Barion, persisted, and used for the Szamlazz invoice" do
     previous_needed = Application.get_env(:luca_gymapp, :payment_needed)
     previous_barion = Application.get_env(:luca_gymapp, :barion)
+    previous_szamlazz = Application.get_env(:luca_gymapp, :szamlazz)
+    previous_coupon_codes = Application.get_env(:luca_gymapp, :coupon_codes)
 
     on_exit(fn ->
       Application.put_env(:luca_gymapp, :payment_needed, previous_needed)
       Application.put_env(:luca_gymapp, :barion, previous_barion)
+      Application.put_env(:luca_gymapp, :szamlazz, previous_szamlazz)
+      Application.put_env(:luca_gymapp, :coupon_codes, previous_coupon_codes)
     end)
 
     Application.put_env(:luca_gymapp, :payment_needed, true)
+    Application.put_env(:luca_gymapp, :coupon_codes, [%{name: "HALFOFF", discount: 0.5}])
     {:ok, listener} = :gen_tcp.listen(0, [:binary, packet: :raw, active: false, reuseaddr: true])
     {:ok, {_address, port}} = :inet.sockname(listener)
     parent = self()
@@ -30,7 +36,23 @@ defmodule LucaGymapp.PaymentsTest do
       payee_email: "merchant@example.com"
     )
 
+    {:ok, invoice_listener} =
+      :gen_tcp.listen(0, [:binary, packet: :raw, active: false, reuseaddr: true])
+
+    {:ok, {_address, invoice_port}} = :inet.sockname(invoice_listener)
+
+    start_supervised!(
+      {Task, fn -> serve_szamlazz_request(invoice_listener, parent) end},
+      id: :szamlazz_test_server
+    )
+
+    Application.put_env(:luca_gymapp, :szamlazz,
+      base_url: "http://localhost:#{invoice_port}/szamla/",
+      agent_key: "test-agent-key"
+    )
+
     user = create_user()
+    discounted_amount = SeasonPasses.discounted_price(60_000, "halfoff")
 
     assert {:ok, %{gateway_url: "https://barion.test/pay"}} =
              Payments.start_season_pass_payment(
@@ -38,21 +60,47 @@ defmodule LucaGymapp.PaymentsTest do
                "10_alkalmas_berlet",
                "https://app.test/return",
                "https://app.test/callback",
-               amount_huf: 30_000
+               amount_huf: discounted_amount
              )
 
     assert_receive {:barion_payload,
                     %{
-                      "Total" => 30_000,
-                      "Items" => [%{"UnitPrice" => 30_000, "ItemTotal" => 30_000}]
+                      "Total" => ^discounted_amount,
+                      "Items" => [
+                        %{
+                          "UnitPrice" => ^discounted_amount,
+                          "ItemTotal" => ^discounted_amount
+                        }
+                      ]
                     }}
 
     payment = Repo.get_by!(Payment, payment_id: "coupon-payment")
-    assert payment.amount_huf == 30_000
+    assert payment.amount_huf == discounted_amount
 
-    xml = SzamlazzClient.invoice_xml(payment, user, item_name: "Season pass")
-    assert xml =~ "<nettoEgysegar>30000</nettoEgysegar>"
-    assert xml =~ "<bruttoErtek>30000</bruttoErtek>"
+    assert {:ok, %{invoice_number: "INV-TEST-1"}} =
+             SzamlazzClient.send_invoice(payment, user, item_name: "Season pass")
+
+    assert_receive {:szamlazz_request_body, body}
+    assert body =~ ~s(name="action-xmlagentxmlfile"; filename="invoice.xml")
+    assert body =~ "<nettoEgysegar>30000</nettoEgysegar>"
+    assert body =~ "<bruttoErtek>30000</bruttoErtek>"
+    refute body =~ "<bruttoErtek>60000</bruttoErtek>"
+  end
+
+  defp serve_szamlazz_request(listener, parent) do
+    {:ok, socket} = :gen_tcp.accept(listener)
+    request = receive_http_request(socket, "")
+    [_headers, body] = String.split(request, "\r\n\r\n", parts: 2)
+    send(parent, {:szamlazz_request_body, body})
+
+    :ok =
+      :gen_tcp.send(
+        socket,
+        "HTTP/1.1 200 OK\r\nszlahu_szamlaszam: INV-TEST-1\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+      )
+
+    :ok = :gen_tcp.close(socket)
+    :ok = :gen_tcp.close(listener)
   end
 
   defp serve_barion_request(listener, parent) do
@@ -243,6 +291,48 @@ defmodule LucaGymapp.PaymentsTest do
       retried = wait_for_invoice_update(payment.payment_id, ["ok"])
       assert retried.invoice_status == "ok"
       assert retried.invoice_number == "INV-RETRY-1"
+    end)
+  end
+
+  test "invoice resend calls Szamlazz and parses its mocked response" do
+    with_billing_enabled(fn ->
+      {:ok, listener} =
+        :gen_tcp.listen(0, [:binary, packet: :raw, active: false, reuseaddr: true])
+
+      {:ok, {_address, port}} = :inet.sockname(listener)
+      parent = self()
+
+      start_supervised!(
+        {Task, fn -> serve_szamlazz_request(listener, parent) end},
+        id: :szamlazz_resend_test_server
+      )
+
+      Application.put_env(:luca_gymapp, :billing_client, SzamlazzClient)
+
+      Application.put_env(:luca_gymapp, :szamlazz,
+        base_url: "http://localhost:#{port}/szamla/",
+        agent_key: "test-agent-key"
+      )
+
+      user = create_billing_ready_user()
+
+      payment =
+        create_payment(user.id, %{
+          payment_id: "paid-error-" <> Ecto.UUID.generate(),
+          amount_huf: 30_000,
+          invoice_status: "error",
+          invoice_error: "previous error"
+        })
+
+      assert {:ok, :queued} = Payments.resend_invoice_for_user(user.id, payment.payment_id)
+
+      assert_receive {:szamlazz_request_body, body}
+      assert body =~ ~s(name="action-xmlagentxmlfile"; filename="invoice.xml")
+      assert body =~ "<nettoEgysegar>30000</nettoEgysegar>"
+
+      retried = wait_for_invoice_update(payment.payment_id, ["ok"])
+      assert retried.invoice_number == "INV-TEST-1"
+      assert retried.invoice_error == nil
     end)
   end
 
