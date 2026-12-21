@@ -24,6 +24,46 @@
         </.link>
       </div>
     </aside>
+
+    <div
+      id="campaign-home-popup"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="campaign-home-popup-title"
+      hidden
+      class="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/70 p-5"
+    >
+      <div class="relative w-full max-w-lg overflow-hidden rounded-3xl border border-amber-200 bg-[#fff8e7] shadow-2xl">
+        <div class="px-7 pb-6 pt-8 text-[#7a1c1c]">
+          <p class="text-xs font-bold uppercase tracking-[0.24em] text-[#a61b1b]">
+            Téli ünnepi bérletkampány
+          </p>
+          <h2 id="campaign-home-popup-title" class="mt-3 text-3xl font-bold">
+            Kedvezményes bérletek az év végén és az év elején
+          </h2>
+          <p class="mt-4 text-sm leading-relaxed text-[#5f2525]/90">
+            2026.12.20–2027.01.31. között minden bérlettípus 27% kedvezménnyel érhető el.
+            A 5 alkalmas kezdő bérlet 50% kedvezményes.
+          </p>
+        </div>
+        <div class="flex flex-col gap-3 border-t border-amber-200/70 px-7 py-6 sm:flex-row">
+          <.link
+            navigate={~p"/berletek"}
+            data-campaign-popup-action
+            class="inline-flex justify-center rounded-full bg-[#7a1c1c] px-5 py-3 text-sm font-bold text-white"
+          >
+            Bérletek megtekintése
+          </.link>
+          <button
+            type="button"
+            data-campaign-popup-dismiss
+            class="inline-flex cursor-pointer justify-center rounded-full border border-[#7a1c1c]/30 px-5 py-3 text-sm font-bold text-[#7a1c1c]"
+          >
+            Bezárás
+          </button>
+        </div>
+      </div>
+    </div>
   <% end %>
 
   <div class={[

@@ -25,6 +25,42 @@ import {LiveSocket} from "phoenix_live_view"
 import {hooks as colocatedHooks} from "phoenix-colocated/luca_gymapp"
 import topbar from "../vendor/topbar"
 
+const CAMPAIGN_POPUP_STORAGE_KEY = "luca-gymapp-campaign-popup-winter-2026-seen"
+
+const initCampaignHomePopup = () => {
+  const popup = document.querySelector("#campaign-home-popup")
+  if (!popup) return
+
+  let seen = false
+  try {
+    seen = localStorage.getItem(CAMPAIGN_POPUP_STORAGE_KEY) === "1"
+  } catch (_error) {
+    seen = false
+  }
+
+  if (seen) {
+    popup.hidden = true
+    return
+  }
+
+  popup.hidden = false
+
+  const dismiss = () => {
+    popup.hidden = true
+    try {
+      localStorage.setItem(CAMPAIGN_POPUP_STORAGE_KEY, "1")
+    } catch (_error) {
+      // The popup may remain available if browser storage is disabled.
+    }
+  }
+
+  popup.querySelector("[data-campaign-popup-dismiss]")?.addEventListener("click", dismiss)
+  popup.querySelector("[data-campaign-popup-action]")?.addEventListener("click", dismiss)
+}
+
+document.addEventListener("DOMContentLoaded", initCampaignHomePopup)
+window.addEventListener("phx:page-loading-stop", initCampaignHomePopup)
+
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
 const liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,
