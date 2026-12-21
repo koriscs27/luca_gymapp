@@ -326,6 +326,62 @@ defmodule LucaGymappWeb.PageControllerTest do
     assert html =~ "20 000 Ft"
   end
 
+  test "campaign UI and prices are unchanged before start and after expiry", %{conn: conn} do
+    previous_campaign = Application.get_env(:luca_gymapp, :pass_discount_campaign)
+
+    on_exit(fn ->
+      Application.put_env(:luca_gymapp, :pass_discount_campaign, previous_campaign)
+    end)
+
+    for campaign <- [
+          %{
+            name: "test_before_start",
+            starts_on: ~D[2099-01-01],
+            ends_on: ~D[2099-01-31],
+            default_percent: 27,
+            overrides: %{"5_alkalmas_kezdo" => 50}
+          },
+          %{
+            name: "test_after_expiry",
+            starts_on: ~D[2000-01-01],
+            ends_on: ~D[2000-01-31],
+            default_percent: 27,
+            overrides: %{"5_alkalmas_kezdo" => 50}
+          }
+        ] do
+      Application.put_env(:luca_gymapp, :pass_discount_campaign, campaign)
+
+      home_html =
+        conn
+        |> recycle()
+        |> get(~p"/")
+        |> html_response(200)
+
+      passes_html =
+        conn
+        |> recycle()
+        |> get(~p"/berletek")
+        |> html_response(200)
+
+      refute home_html =~ ~s(id="campaign-home-banner")
+      refute home_html =~ ~s(id="campaign-home-popup")
+      refute passes_html =~ ~s(id="campaign-banner")
+      refute home_html <> passes_html =~ "kedvezmény"
+      refute home_html <> passes_html =~ "27%"
+      refute home_html <> passes_html =~ "50%"
+
+      assert passes_html =~ "7 000 Ft"
+      assert passes_html =~ "20 000 Ft"
+      assert passes_html =~ "32 500 Ft"
+      assert passes_html =~ "60 000 Ft"
+      assert passes_html =~ "10 000 Ft"
+      assert passes_html =~ "45 000 Ft"
+      assert passes_html =~ "80 000 Ft"
+      assert passes_html =~ "3 000 Ft"
+      assert passes_html =~ "28 000 Ft"
+    end
+  end
+
   test "berletek hides recent passes when only expired passes exist", %{conn: conn} do
     user =
       %User{
