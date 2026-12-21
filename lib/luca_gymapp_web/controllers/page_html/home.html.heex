@@ -10,7 +10,7 @@
       <div class="mx-auto flex max-w-6xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p class="text-xs font-bold uppercase tracking-[0.24em] text-[#a61b1b]">
-            Újévi kedvezmény · 2026.12.20–2027.01.31.
+            Újévi kedvezmény · {campaign_dates(@campaign_dates)}
           </p>
           <p class="mt-1 text-base font-bold sm:text-lg">
             Minden bérlet -27% · a kezdő bérlet -50%
@@ -42,8 +42,8 @@
             Kedvezményes bérletek az év elején
           </h2>
           <p class="mt-4 text-sm leading-relaxed text-[#5f2525]/90">
-            2026.12.20–2027.01.31. között minden bérlettípus 27% kedvezménnyel érhető el.
-            Az 5 alkalmas kezdő bérlet 50% kedvezményes.
+            {campaign_dates(@campaign_dates)} között minden bérlettípus 27% kedvezménnyel érhető el,
+            kezdő bérlet pedig 50% kedvezménnyel.
           </p>
         </div>
         <div class="flex flex-col gap-3 border-t border-amber-200/70 px-7 py-6 sm:flex-row">

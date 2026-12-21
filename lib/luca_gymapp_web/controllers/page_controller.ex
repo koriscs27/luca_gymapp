@@ -18,7 +18,8 @@ defmodule LucaGymappWeb.PageController do
       form: form,
       current_user: current_user,
       current_user_is_admin: current_user_is_admin,
-      campaign_active: SeasonPasses.campaign_active?()
+      campaign_active: SeasonPasses.campaign_active?(),
+      campaign_dates: SeasonPasses.campaign_dates()
     )
   end
 
@@ -66,7 +67,8 @@ defmodule LucaGymappWeb.PageController do
       admin_users: admin_users,
       admin_pass_options: admin_pass_options,
       admin_form: admin_form,
-      campaign_active: SeasonPasses.campaign_active?()
+      campaign_active: SeasonPasses.campaign_active?(),
+      campaign_dates: SeasonPasses.campaign_dates()
     )
   end
 

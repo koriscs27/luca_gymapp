@@ -25,6 +25,12 @@ defmodule LucaGymappWeb.PageHTML do
 
   def format_date(_date), do: "-"
 
+  def campaign_dates({%Date{} = starts_on, %Date{} = ends_on}) do
+    "#{Calendar.strftime(starts_on, "%Y.%m.%d")}–#{Calendar.strftime(ends_on, "%Y.%m.%d")}"
+  end
+
+  def campaign_dates(_), do: ""
+
   def season_pass_label(type) when is_binary(type) do
     SeasonPasses.display_name(type)
   end
@@ -110,6 +116,7 @@ defmodule LucaGymappWeb.PageHTML do
                   class="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 focus:border-neutral-700 focus:outline-none focus:ring-2 focus:ring-neutral-200"
                 />
               </div>
+
               <button
                 type="button"
                 data-verify-coupon
@@ -119,7 +126,9 @@ defmodule LucaGymappWeb.PageHTML do
                 Ellenőrzés
               </button>
             </div>
+
             <p data-coupon-message aria-live="polite" class="min-h-5 text-sm text-neutral-600"></p>
+
             <label
               for={"accept-aszf-#{@pass.key}"}
               class="flex items-start gap-2 rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-700"
@@ -158,6 +167,7 @@ defmodule LucaGymappWeb.PageHTML do
               </.link>
               itt bármikor megtekinthető.
             </p>
+
             <button
               type="submit"
               data-aszf-submit
@@ -168,6 +178,7 @@ defmodule LucaGymappWeb.PageHTML do
               Fizetes Barionnal
             </button>
           </.form>
+
           <img
             src={~p"/images/barion-smart-banner-light.svg"}
             alt="Barion Smart Banner"
