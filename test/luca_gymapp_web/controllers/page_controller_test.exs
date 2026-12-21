@@ -92,6 +92,14 @@ defmodule LucaGymappWeb.PageControllerTest do
   end
 
   test "pass modal contains coupon verification and price targets", %{conn: conn} do
+    previous_campaign = Application.get_env(:luca_gymapp, :pass_discount_campaign)
+
+    on_exit(fn ->
+      Application.put_env(:luca_gymapp, :pass_discount_campaign, previous_campaign)
+    end)
+
+    Application.put_env(:luca_gymapp, :pass_discount_campaign, active_test_campaign())
+
     user = %User{email: "coupon-modal@example.com", name: "Coupon Modal"} |> Repo.insert!()
     conn = conn |> init_test_session(%{user_id: user.id}) |> get(~p"/berletek")
     html = html_response(conn, 200)
@@ -416,6 +424,14 @@ defmodule LucaGymappWeb.PageControllerTest do
   end
 
   test "berletek shows paros passes in personal section", %{conn: conn} do
+    previous_campaign = Application.get_env(:luca_gymapp, :pass_discount_campaign)
+
+    on_exit(fn ->
+      Application.put_env(:luca_gymapp, :pass_discount_campaign, previous_campaign)
+    end)
+
+    Application.put_env(:luca_gymapp, :pass_discount_campaign, active_test_campaign())
+
     conn = get(conn, ~p"/berletek")
     html = html_response(conn, 200)
     doc = LazyHTML.from_document(html)
@@ -1957,6 +1973,18 @@ defmodule LucaGymappWeb.PageControllerTest do
       )
     )
     |> Repo.insert!()
+  end
+
+  defp active_test_campaign do
+    today = Date.utc_today()
+
+    %{
+      name: "test_active",
+      starts_on: Date.add(today, -1),
+      ends_on: Date.add(today, 1),
+      default_percent: 27,
+      overrides: %{"5_alkalmas_kezdo" => 50}
+    }
   end
 
   defp insert_calendar_slot(slot_type, %DateTime{} = start_time, %DateTime{} = end_time) do
