@@ -155,6 +155,17 @@ defmodule LucaGymapp.SeasonPasses do
     campaign_discounted_price(pass_type, base_price_huf, DateTime.utc_now())
   end
 
+  def campaign_active? do
+    campaign_active?(DateTime.utc_now())
+  end
+
+  def campaign_active?(datetime) do
+    campaign =
+      Application.get_env(:luca_gymapp, :pass_discount_campaign)
+
+    active_campaign?(campaign, datetime)
+  end
+
   def campaign_discounted_price(pass_type, base_price_huf, datetime)
       when is_integer(base_price_huf) do
     campaign = Application.get_env(:luca_gymapp, :pass_discount_campaign)

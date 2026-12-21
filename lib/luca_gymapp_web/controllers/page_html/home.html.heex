@@ -2,6 +2,33 @@
   "gym-hero min-h-screen text-[#7a1c1c]",
   @current_user && "gym-hero--authed"
 ]}>
+  <%= if @campaign_active do %>
+    <aside
+      id="campaign-home-banner"
+      class="campaign-home-banner relative z-30 mx-3 mt-3 rounded-2xl border border-amber-200/90 bg-[#fff8e7] px-4 py-3 text-[#7a1c1c] shadow-xl sm:mx-5 sm:px-6"
+    >
+      <div class="mx-auto flex max-w-6xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p class="text-xs font-bold uppercase tracking-[0.24em] text-[#a61b1b]">
+            Téli ünnepi bérletkampány · 2026.12.20–2027.01.31.
+          </p>
+          <p class="mt-1 text-base font-bold sm:text-lg">
+            Minden bérlet -27% · a kezdő bérlet -50%
+          </p>
+          <p class="mt-1 text-sm text-[#5f2525]/85">
+            Kampányárak a bérletválasztónál · azonnali kedvezmény a vásárláskor.
+          </p>
+        </div>
+        <.link
+          navigate={~p"/berletek"}
+          class="inline-flex shrink-0 items-center justify-center rounded-full bg-[#7a1c1c] px-5 py-2.5 text-sm font-bold text-white shadow-md transition hover:bg-[#981f1f]"
+        >
+          Kedvezményes bérletek
+        </.link>
+      </div>
+    </aside>
+  <% end %>
+
   <div class={[
     "gym-hero-scrim",
     @current_user && "gym-hero-scrim--authed"

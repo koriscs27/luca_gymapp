@@ -17,7 +17,8 @@ defmodule LucaGymappWeb.PageController do
     render(conn, :home,
       form: form,
       current_user: current_user,
-      current_user_is_admin: current_user_is_admin
+      current_user_is_admin: current_user_is_admin,
+      campaign_active: SeasonPasses.campaign_active?()
     )
   end
 
@@ -64,7 +65,8 @@ defmodule LucaGymappWeb.PageController do
       recent_passes: recent_passes,
       admin_users: admin_users,
       admin_pass_options: admin_pass_options,
-      admin_form: admin_form
+      admin_form: admin_form,
+      campaign_active: SeasonPasses.campaign_active?()
     )
   end
 

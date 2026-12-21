@@ -1,25 +1,30 @@
 <div class="gym-page">
+  <%= if @campaign_active do %>
   <aside
     id="campaign-banner"
-    class="mx-4 mt-4 rounded-3xl border border-red-200 bg-gradient-to-r from-red-950 via-red-800 to-emerald-950 px-5 py-4 text-white shadow-xl sm:mx-6 lg:mx-8"
+    class="mx-4 mt-4 rounded-3xl border-2 border-amber-200 bg-gradient-to-r from-[#5f1111] via-[#991b1b] to-[#14532d] px-5 py-5 text-white shadow-xl sm:mx-6 lg:mx-8"
   >
     <div class="mx-auto flex max-w-6xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div>
-        <p class="text-xs font-semibold uppercase tracking-[0.28em] text-red-100">
-          Téli ünnepi ajánlat
+        <p class="text-xs font-bold uppercase tracking-[0.28em] text-amber-200">
+          Téli ünnepi ajánlat · 2026.12.20–2027.01.31.
         </p>
-        <p class="mt-1 text-xl font-semibold">
+        <p class="mt-1 text-xl font-bold text-white">
           Minden bérlet 27% kedvezménnyel · a kezdő bérlet 50% kedvezménnyel
+        </p>
+        <p class="mt-1 text-sm font-medium text-white/90">
+          A kampányárak azonnal láthatók a kártyákon és vásárláskor.
         </p>
       </div>
       <a
         href="#passes-personal-section"
-        class="inline-flex shrink-0 items-center justify-center rounded-full bg-white px-5 py-2.5 text-sm font-bold text-red-950 transition hover:bg-red-50"
+        class="inline-flex shrink-0 items-center justify-center rounded-full bg-amber-100 px-5 py-2.5 text-sm font-bold text-[#5f1111] shadow-md transition hover:bg-white"
       >
         Bérletek megtekintése
       </a>
     </div>
   </aside>
+  <% end %>
 
   <section class="bg-transparent px-5 pb-6 pt-10 text-white sm:px-8 lg:px-10">
     <div class="mx-auto flex w-full max-w-6xl flex-col gap-6">
