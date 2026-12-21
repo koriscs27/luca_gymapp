@@ -198,15 +198,26 @@ defmodule LucaGymappWeb.PageController do
         json(conn, %{valid: false, message: "Érvénytelen kuponkód."})
 
       pass ->
-        case SeasonPasses.coupon_discount(coupon_code) do
-          nil ->
-            json(conn, %{valid: false, message: "Érvénytelen kuponkód."})
+        case SeasonPasses.coupon_selection(
+               pass.base_price_huf,
+               coupon_code,
+               pass.type
+             ) do
+          {:campaign, price_huf} ->
+            if SeasonPasses.coupon_discount(coupon_code) do
+              json(conn, %{valid: true, price_huf: price_huf, message: "Kuponkód elfogadva."})
+            else
+              json(conn, %{valid: false, message: "Érvénytelen kuponkód."})
+            end
 
-          _discount ->
+          {:coupon, price_huf} ->
+            json(conn, %{valid: true, price_huf: price_huf, message: "Kuponkód elfogadva."})
+
+          {:campaign_worse_than_coupon, price_huf} ->
             json(conn, %{
-              valid: true,
-              price_huf: SeasonPasses.discounted_price(pass.price_huf, coupon_code),
-              message: "Kuponkód elfogadva."
+              valid: false,
+              price_huf: price_huf,
+              message: "Az alap kedvezmény jobb ár, ezért a kupon jelenleg nem használható."
             })
         end
     end
@@ -697,7 +708,11 @@ defmodule LucaGymappWeb.PageController do
               case SeasonPasses.validate_purchase(user, pass_name) do
                 {:ok, type_def} ->
                   amount_huf =
-                    SeasonPasses.discounted_price(type_def.price_huf, params["coupon_code"])
+                    SeasonPasses.discounted_price(
+                      type_def.base_price_huf,
+                      params["coupon_code"],
+                      type_def.type
+                    )
 
                   redirect_url = LucaGymappWeb.Endpoint.url() <> ~p"/barion/return"
                   callback_url = LucaGymappWeb.Endpoint.url() <> ~p"/barion/callback"

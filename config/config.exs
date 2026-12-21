@@ -18,6 +18,13 @@ config :luca_gymapp,
   payment_needed: true,
   personal_max_overlap: 1,
   cross_max_overlap: 8,
+  pass_discount_campaign: %{
+    name: "winter_2026",
+    starts_on: ~D[2026-12-20],
+    ends_on: ~D[2027-01-31],
+    default_percent: 27,
+    overrides: %{"5_alkalmas_kezdo" => 50}
+  },
   booking_cancellation_window_seconds: %{
     personal: 12 * 60 * 60,
     cross: 1 * 60 * 60

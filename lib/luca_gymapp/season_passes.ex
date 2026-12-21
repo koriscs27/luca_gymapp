@@ -47,6 +47,7 @@ defmodule LucaGymapp.SeasonPasses do
       type = Atom.to_string(key)
       category = definition_category(type, config)
       booking_pass_type = definition_booking_pass_type(type, config, category)
+      base_price_huf = Map.fetch!(config, :price_huf)
 
       %{
         key: key,
@@ -54,7 +55,8 @@ defmodule LucaGymapp.SeasonPasses do
         name: display_name(type),
         category: category,
         booking_pass_type: booking_pass_type,
-        price_huf: Map.fetch!(config, :price_huf),
+        base_price_huf: base_price_huf,
+        price_huf: campaign_discounted_price(type, base_price_huf),
         occasions: Map.get(config, :occasions, 0),
         once_per_user: Map.get(config, :once_per_user, false)
       }
@@ -99,6 +101,121 @@ defmodule LucaGymapp.SeasonPasses do
       discount when is_number(discount) -> round(price_huf * (1 - discount))
       _ -> price_huf
     end
+  end
+
+  def discounted_price(price_huf, coupon_code, pass_type)
+      when is_integer(price_huf) and is_binary(pass_type) do
+    case coupon_selection(price_huf, coupon_code, pass_type) do
+      {:coupon, discounted_price} -> discounted_price
+      {:campaign, discounted_price} -> discounted_price
+      {:campaign_worse_than_coupon, discounted_price} -> discounted_price
+    end
+  end
+
+  def coupon_selection(price_huf, coupon_code, pass_type)
+      when is_integer(price_huf) and is_binary(pass_type) do
+    coupon_selection(
+      price_huf,
+      coupon_code,
+      pass_type,
+      DateTime.utc_now(),
+      Application.get_env(:luca_gymapp, :pass_discount_campaign)
+    )
+  end
+
+  def coupon_selection(price_huf, coupon_code, pass_type, datetime, campaign)
+      when is_integer(price_huf) and is_binary(pass_type) do
+    campaign_price = campaign_discounted_price(pass_type, price_huf, datetime, campaign)
+
+    case coupon_discount(coupon_code) do
+      discount when is_number(discount) ->
+        coupon_price = round(price_huf * (1 - discount))
+
+        cond do
+          coupon_price < campaign_price ->
+            {:coupon, coupon_price}
+
+          coupon_price == campaign_price ->
+            {:coupon, coupon_price}
+
+          campaign_price < price_huf ->
+            {:campaign_worse_than_coupon, campaign_price}
+
+          true ->
+            {:campaign, campaign_price}
+        end
+
+      _ ->
+        {:campaign, campaign_price}
+    end
+  end
+
+  def campaign_discounted_price(pass_type, base_price_huf)
+      when is_integer(base_price_huf) do
+    campaign_discounted_price(pass_type, base_price_huf, DateTime.utc_now())
+  end
+
+  def campaign_discounted_price(pass_type, base_price_huf, datetime)
+      when is_integer(base_price_huf) do
+    campaign = Application.get_env(:luca_gymapp, :pass_discount_campaign)
+    campaign_discounted_price(pass_type, base_price_huf, datetime, campaign)
+  end
+
+  def campaign_discounted_price(pass_type, base_price_huf, datetime, campaign)
+      when is_integer(base_price_huf) do
+    if active_campaign?(campaign, datetime) do
+      percent = campaign_percent(campaign, pass_type)
+
+      if percent > 0 do
+        undiscounted_huf = div(base_price_huf * (100 - percent), 100)
+        div(undiscounted_huf, 100) * 100
+      else
+        base_price_huf
+      end
+    else
+      base_price_huf
+    end
+  end
+
+  defp active_campaign?(nil, _datetime), do: false
+
+  defp active_campaign?(campaign, datetime) when is_map(campaign) do
+    date = budapest_campaign_date(datetime)
+
+    case {Map.fetch(campaign, :starts_on), Map.fetch(campaign, :ends_on)} do
+      {{:ok, starts_on}, {:ok, ends_on}} ->
+        Date.compare(date, starts_on) != :lt and Date.compare(date, ends_on) != :gt
+
+      _ ->
+        false
+    end
+  end
+
+  defp budapest_campaign_date(%DateTime{} = datetime) do
+    datetime
+    |> DateTime.add(3600, :second)
+    |> DateTime.to_date()
+  end
+
+  defp budapest_campaign_date(%NaiveDateTime{} = datetime) do
+    datetime
+    |> NaiveDateTime.add(3600, :second)
+    |> NaiveDateTime.to_date()
+  end
+
+  defp budapest_campaign_date(%Date{} = date), do: date
+
+  defp campaign_percent(campaign, pass_type) do
+    normalized_type = pass_type |> to_string() |> String.trim()
+
+    overrides =
+      campaign
+      |> Map.get(:overrides, %{})
+      |> Enum.reduce(%{}, fn {key, value}, acc ->
+        Map.put(acc, to_string(key), value)
+      end)
+
+    Map.get(overrides, normalized_type, Map.get(campaign, :default_percent, 0))
   end
 
   def group_by_category(type_definitions) do

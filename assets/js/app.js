@@ -278,7 +278,9 @@ const initAszfPurchaseForms = () => {
           message.textContent = result.message
           message.className = "min-h-5 text-sm text-emerald-700"
         } else {
-          price.textContent = `Ár: ${new Intl.NumberFormat("hu-HU").format(Number(price.dataset.originalPrice))} Ft`
+          const fallbackPrice =
+            typeof result.price_huf === "number" ? result.price_huf : Number(price.dataset.originalPrice)
+          price.textContent = `Ár: ${new Intl.NumberFormat("hu-HU").format(fallbackPrice)} Ft`
           message.textContent = result.message
           message.className = "min-h-5 text-sm text-rose-700"
         }

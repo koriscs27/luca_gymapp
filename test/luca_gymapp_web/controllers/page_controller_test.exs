@@ -29,6 +29,39 @@ defmodule LucaGymappWeb.PageControllerTest do
            }
   end
 
+  test "coupon verification rejects a coupon worse than the active campaign", %{conn: conn} do
+    previous_codes = Application.get_env(:luca_gymapp, :coupon_codes)
+    previous_campaign = Application.get_env(:luca_gymapp, :pass_discount_campaign)
+
+    on_exit(fn ->
+      Application.put_env(:luca_gymapp, :coupon_codes, previous_codes)
+      Application.put_env(:luca_gymapp, :pass_discount_campaign, previous_campaign)
+    end)
+
+    today = Date.utc_today()
+
+    Application.put_env(:luca_gymapp, :coupon_codes, [%{name: "TWENTYOFF", discount: 0.2}])
+
+    Application.put_env(:luca_gymapp, :pass_discount_campaign, %{
+      name: "test_active",
+      starts_on: Date.add(today, -1),
+      ends_on: Date.add(today, 1),
+      default_percent: 27,
+      overrides: %{}
+    })
+
+    conn =
+      conn
+      |> put_req_header("accept", "text/html")
+      |> get(~p"/berletek/verify-coupon?pass_name=5_alkalmas_berlet&coupon_code=twentyoff")
+
+    assert json_response(conn, 200) == %{
+             "valid" => false,
+             "price_huf" => 23_700,
+             "message" => "Az alap kedvezmény jobb ár, ezért a kupon jelenleg nem használható."
+           }
+  end
+
   test "discounted pass purchase persists the discounted price", %{conn: conn} do
     previous_codes = Application.get_env(:luca_gymapp, :coupon_codes)
     on_exit(fn -> Application.put_env(:luca_gymapp, :coupon_codes, previous_codes) end)
@@ -64,7 +97,7 @@ defmodule LucaGymappWeb.PageControllerTest do
     html = html_response(conn, 200)
     assert html =~ "Kuponkód"
     assert html =~ "data-verify-coupon"
-    assert html =~ "data-original-price=\"60000\""
+    assert html =~ "data-original-price=\"43800\""
   end
 
   test "GET /", %{conn: conn} do
@@ -158,6 +191,131 @@ defmodule LucaGymappWeb.PageControllerTest do
       assert LazyHTML.tag(button) == ["button"]
       assert LazyHTML.attribute(button, "disabled") == [""]
     end)
+  end
+
+  test "berletek renders campaign discounted prices for every pass", %{conn: conn} do
+    previous_campaign = Application.get_env(:luca_gymapp, :pass_discount_campaign)
+
+    on_exit(fn ->
+      Application.put_env(:luca_gymapp, :pass_discount_campaign, previous_campaign)
+    end)
+
+    today = Date.utc_today()
+
+    Application.put_env(:luca_gymapp, :pass_discount_campaign, %{
+      name: "test_active",
+      starts_on: Date.add(today, -1),
+      ends_on: Date.add(today, 1),
+      default_percent: 27,
+      overrides: %{"5_alkalmas_kezdo" => 50}
+    })
+
+    html = conn |> get(~p"/berletek") |> html_response(200)
+
+    assert html =~ "5 100 Ft"
+    assert html =~ "23 700 Ft"
+    assert html =~ "10 000 Ft"
+  end
+
+  test "logged-in berletek renders campaign discounted prices", %{conn: conn} do
+    previous_campaign = Application.get_env(:luca_gymapp, :pass_discount_campaign)
+
+    on_exit(fn ->
+      Application.put_env(:luca_gymapp, :pass_discount_campaign, previous_campaign)
+    end)
+
+    today = Date.utc_today()
+
+    Application.put_env(:luca_gymapp, :pass_discount_campaign, %{
+      name: "test_active",
+      starts_on: Date.add(today, -1),
+      ends_on: Date.add(today, 1),
+      default_percent: 27,
+      overrides: %{"5_alkalmas_kezdo" => 50}
+    })
+
+    user =
+      %User{
+        email: "discount-page@example.com",
+        password_hash: "hash",
+        email_confirmed_at: DateTime.utc_now() |> DateTime.truncate(:second)
+      }
+      |> Repo.insert!()
+
+    html =
+      conn
+      |> init_test_session(%{user_id: user.id})
+      |> get(~p"/berletek")
+      |> html_response(200)
+
+    assert html =~ "5 100 Ft"
+    assert html =~ "23 700 Ft"
+    assert html =~ "10 000 Ft"
+  end
+
+  test "owned pass purchase prices do not change with an active campaign", %{conn: conn} do
+    previous_campaign = Application.get_env(:luca_gymapp, :pass_discount_campaign)
+
+    on_exit(fn ->
+      Application.put_env(:luca_gymapp, :pass_discount_campaign, previous_campaign)
+    end)
+
+    today = Date.utc_today()
+
+    Application.put_env(:luca_gymapp, :pass_discount_campaign, %{
+      name: "test_active",
+      starts_on: Date.add(today, -1),
+      ends_on: Date.add(today, 1),
+      default_percent: 27,
+      overrides: %{"5_alkalmas_kezdo" => 50}
+    })
+
+    user =
+      %User{
+        email: "owned-pass@example.com",
+        password_hash: "hash",
+        email_confirmed_at: DateTime.utc_now() |> DateTime.truncate(:second)
+      }
+      |> Repo.insert!()
+
+    insert_pass(user.id, %{
+      pass_name: "10_alkalmas_berlet",
+      pass_type: "personal",
+      occasions: 10,
+      purchase_price: 60_000
+    })
+
+    html =
+      conn
+      |> init_test_session(%{user_id: user.id})
+      |> get(~p"/berletek")
+      |> html_response(200)
+
+    assert html =~ "60 000 Ft"
+  end
+
+  test "berletek renders normal pass prices when no campaign is active", %{conn: conn} do
+    previous_campaign = Application.get_env(:luca_gymapp, :pass_discount_campaign)
+
+    on_exit(fn ->
+      Application.put_env(:luca_gymapp, :pass_discount_campaign, previous_campaign)
+    end)
+
+    today = Date.utc_today()
+
+    Application.put_env(:luca_gymapp, :pass_discount_campaign, %{
+      name: "test_inactive",
+      starts_on: Date.add(today, 30),
+      ends_on: Date.add(today, 31),
+      default_percent: 27,
+      overrides: %{"5_alkalmas_kezdo" => 50}
+    })
+
+    html = conn |> get(~p"/berletek") |> html_response(200)
+
+    assert html =~ "7 000 Ft"
+    assert html =~ "32 500 Ft"
+    assert html =~ "20 000 Ft"
   end
 
   test "berletek hides recent passes when only expired passes exist", %{conn: conn} do
@@ -267,9 +425,9 @@ defmodule LucaGymappWeb.PageControllerTest do
       |> LazyHTML.query_by_id("passes-personal-section")
       |> LazyHTML.text()
 
-    assert String.contains?(personal_text, "10 000 Ft")
-    assert String.contains?(personal_text, "45 000 Ft")
-    assert String.contains?(personal_text, "80 000 Ft")
+    assert String.contains?(personal_text, "7 300 Ft")
+    assert String.contains?(personal_text, "32 800 Ft")
+    assert String.contains?(personal_text, "58 400 Ft")
   end
 
   test "purchase shows specific error when user already has active pass in category", %{
