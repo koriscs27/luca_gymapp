@@ -20,7 +20,7 @@ config :luca_gymapp,
   cross_max_overlap: 8,
   pass_discount_campaign: %{
     name: "winter_2026",
-    starts_on: ~D[2026-12-20],
+    starts_on: ~D[2026-12-23],
     ends_on: ~D[2027-01-31],
     default_percent: 27,
     overrides: %{"5_alkalmas_kezdo" => 50}
