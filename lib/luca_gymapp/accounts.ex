@@ -29,20 +29,26 @@ defmodule LucaGymapp.Accounts do
 
   def get_user(_), do: nil
 
-  def list_users_for_admin_select do
-    User
-    |> order_by([user], asc: user.email)
-    |> select([user], %{id: user.id, email: user.email, name: user.name})
-    |> Repo.all()
-    |> Enum.map(fn user ->
-      label =
-        case user.name do
-          value when is_binary(value) and value != "" -> "#{user.email} (#{value})"
-          _ -> user.email
-        end
+  def paginate_users_for_admin_select(offset, page_size)
+      when is_integer(offset) and offset >= 0 and is_integer(page_size) and page_size > 0 do
+    fetch_limit = page_size + 1
 
-      {label, user.id}
-    end)
+    users =
+      User
+      |> order_by([user], asc: user.email, asc: user.id)
+      |> select([user], %{id: user.id, email: user.email, name: user.name})
+      |> offset(^offset)
+      |> limit(^fetch_limit)
+      |> Repo.all()
+
+    has_more? = length(users) > page_size
+
+    options =
+      users
+      |> Enum.take(page_size)
+      |> Enum.map(&admin_user_option/1)
+
+    {options, has_more?}
   end
 
   def get_user!(id), do: Repo.get!(User, id)
@@ -559,6 +565,16 @@ defmodule LucaGymapp.Accounts do
 
   defp email_confirmed?(%User{email_confirmed_at: %DateTime{}}), do: true
   defp email_confirmed?(_user), do: false
+
+  defp admin_user_option(user) do
+    label =
+      case user.name do
+        value when is_binary(value) and value != "" -> "#{user.email} (#{value})"
+        _ -> user.email
+      end
+
+    {label, user.id}
+  end
 
   defp generate_token do
     :crypto.strong_rand_bytes(32)

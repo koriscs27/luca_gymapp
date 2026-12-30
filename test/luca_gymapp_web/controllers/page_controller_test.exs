@@ -201,6 +201,86 @@ defmodule LucaGymappWeb.PageControllerTest do
     end)
   end
 
+  test "admin pass user picker initially renders only the first 20 users", %{conn: conn} do
+    {admin, _users} = insert_admin_picker_data(25)
+
+    conn =
+      conn
+      |> init_test_session(%{user_id: admin.id})
+      |> get(~p"/berletek")
+
+    doc = conn |> html_response(200) |> LazyHTML.from_document()
+    options = LazyHTML.query(doc, "#admin-pass-user-select option")
+    option_labels = Enum.map(options, &LazyHTML.text/1)
+    next_link = LazyHTML.query_by_id(doc, "admin-pass-user-next")
+    previous_button = LazyHTML.query_by_id(doc, "admin-pass-user-previous")
+
+    assert Enum.count(options) == 21
+    assert Enum.any?(option_labels, &String.starts_with?(&1, "picker-00-"))
+    assert Enum.any?(option_labels, &String.starts_with?(&1, "picker-19-"))
+    refute Enum.any?(option_labels, &String.starts_with?(&1, "picker-20-"))
+    assert LazyHTML.attribute(next_link, "href") == ["/berletek?user_offset=20"]
+    assert LazyHTML.tag(previous_button) == ["button"]
+    assert LazyHTML.attribute(previous_button, "disabled") == [""]
+  end
+
+  test "admin pass user picker replaces the page and allows navigating back", %{conn: conn} do
+    {admin, _users} = insert_admin_picker_data(45)
+
+    conn =
+      conn
+      |> init_test_session(%{user_id: admin.id})
+      |> get(~p"/berletek?user_offset=20")
+
+    doc = conn |> html_response(200) |> LazyHTML.from_document()
+    options = LazyHTML.query(doc, "#admin-pass-user-select option")
+    option_labels = Enum.map(options, &LazyHTML.text/1)
+    previous_link = LazyHTML.query_by_id(doc, "admin-pass-user-previous")
+    next_link = LazyHTML.query_by_id(doc, "admin-pass-user-next")
+
+    assert Enum.count(options) == 21
+    assert Enum.any?(option_labels, &String.starts_with?(&1, "picker-20-"))
+    assert Enum.any?(option_labels, &String.starts_with?(&1, "picker-39-"))
+    refute Enum.any?(option_labels, &String.starts_with?(&1, "picker-19-"))
+    refute Enum.any?(option_labels, &String.starts_with?(&1, "picker-40-"))
+    assert LazyHTML.attribute(previous_link, "href") == ["/berletek?user_offset=0"]
+    assert LazyHTML.attribute(next_link, "href") == ["/berletek?user_offset=40"]
+
+    last_page =
+      build_conn()
+      |> init_test_session(%{user_id: admin.id})
+      |> get(~p"/berletek?user_offset=40")
+
+    last_doc = last_page |> html_response(200) |> LazyHTML.from_document()
+    last_options = LazyHTML.query(last_doc, "#admin-pass-user-select option")
+    last_labels = Enum.map(last_options, &LazyHTML.text/1)
+    last_next_button = LazyHTML.query_by_id(last_doc, "admin-pass-user-next")
+
+    assert Enum.count(last_options) == 7
+    assert Enum.any?(last_labels, &String.starts_with?(&1, "picker-40-"))
+    assert Enum.any?(last_labels, &String.starts_with?(&1, "picker-44-"))
+    assert LazyHTML.tag(last_next_button) == ["button"]
+    assert LazyHTML.attribute(last_next_button, "disabled") == [""]
+  end
+
+  test "admin pass user picker disables navigation at an exact page boundary", %{conn: conn} do
+    {admin, _users} = insert_admin_picker_data(19)
+
+    conn =
+      conn
+      |> init_test_session(%{user_id: admin.id})
+      |> get(~p"/berletek?user_offset=0")
+
+    doc = conn |> html_response(200) |> LazyHTML.from_document()
+    options = LazyHTML.query(doc, "#admin-pass-user-select option")
+    previous_button = LazyHTML.query_by_id(doc, "admin-pass-user-previous")
+    next_button = LazyHTML.query_by_id(doc, "admin-pass-user-next")
+
+    assert Enum.count(options) == 21
+    assert LazyHTML.attribute(previous_button, "disabled") == [""]
+    assert LazyHTML.attribute(next_button, "disabled") == [""]
+  end
+
   test "berletek renders campaign discounted prices for every pass", %{conn: conn} do
     previous_campaign = Application.get_env(:luca_gymapp, :pass_discount_campaign)
 
@@ -1438,10 +1518,75 @@ defmodule LucaGymappWeb.PageControllerTest do
     assert LazyHTML.tag(pass_selector) == ["select"]
     assert Enum.any?(option_labels, &String.contains?(&1, target_user.email))
     selection_form = LazyHTML.query_by_id(doc, "admin-booking-selection-form")
+    user_offset = LazyHTML.query_by_id(doc, "admin-booking-user-offset")
 
     assert LazyHTML.attribute(selection_form, "data-pass-options-url") == [
              "/admin/foglalas/pass-options"
            ]
+
+    assert LazyHTML.attribute(user_offset, "value") == ["0"]
+  end
+
+  test "admin bookings user selector pages 20 at a time and keeps the selected page", %{
+    conn: conn
+  } do
+    {admin, _users} = insert_admin_picker_data(45)
+
+    first_page =
+      conn
+      |> init_test_session(%{user_id: admin.id})
+      |> get(~p"/admin/foglalas?week=0")
+
+    first_doc = first_page |> html_response(200) |> LazyHTML.from_document()
+    first_options = LazyHTML.query(first_doc, "#admin-booking-user-id option")
+    next_link = LazyHTML.query_by_id(first_doc, "admin-booking-user-next")
+    previous_button = LazyHTML.query_by_id(first_doc, "admin-booking-user-previous")
+
+    assert Enum.count(first_options) == 21
+    assert LazyHTML.attribute(next_link, "href") == ["/admin/foglalas?week=0&user_offset=20"]
+    assert LazyHTML.attribute(previous_button, "disabled") == [""]
+
+    second_page =
+      conn
+      |> init_test_session(%{user_id: admin.id})
+      |> get(~p"/admin/foglalas?week=0&user_offset=20")
+
+    second_doc = second_page |> html_response(200) |> LazyHTML.from_document()
+    second_options = LazyHTML.query(second_doc, "#admin-booking-user-id option")
+    second_labels = Enum.map(second_options, &LazyHTML.text/1)
+    previous_link = LazyHTML.query_by_id(second_doc, "admin-booking-user-previous")
+    next_link = LazyHTML.query_by_id(second_doc, "admin-booking-user-next")
+    user_offset = LazyHTML.query_by_id(second_doc, "admin-booking-user-offset")
+
+    assert Enum.count(second_options) == 21
+    assert Enum.any?(second_labels, &String.starts_with?(&1, "picker-20-"))
+    assert Enum.any?(second_labels, &String.starts_with?(&1, "picker-39-"))
+    refute Enum.any?(second_labels, &String.starts_with?(&1, "picker-19-"))
+    refute Enum.any?(second_labels, &String.starts_with?(&1, "picker-40-"))
+    assert LazyHTML.attribute(previous_link, "href") == ["/admin/foglalas?week=0&user_offset=0"]
+    assert LazyHTML.attribute(user_offset, "value") == ["20"]
+
+    assert LazyHTML.attribute(next_link, "href") == [
+             "/admin/foglalas?week=0&user_offset=40"
+           ]
+
+    last_page =
+      conn
+      |> init_test_session(%{user_id: admin.id})
+      |> get(~p"/admin/foglalas?week=0&user_offset=40")
+
+    last_doc = last_page |> html_response(200) |> LazyHTML.from_document()
+    last_options = LazyHTML.query(last_doc, "#admin-booking-user-id option")
+    last_next_button = LazyHTML.query_by_id(last_doc, "admin-booking-user-next")
+    last_previous_link = LazyHTML.query_by_id(last_doc, "admin-booking-user-previous")
+
+    assert Enum.count(last_options) == 7
+
+    assert LazyHTML.attribute(last_previous_link, "href") == [
+             "/admin/foglalas?week=0&user_offset=20"
+           ]
+
+    assert LazyHTML.attribute(last_next_button, "disabled") == [""]
   end
 
   test "admin bookings pass selector shows only active appropriate passes for selected type", %{
@@ -2029,6 +2174,31 @@ defmodule LucaGymappWeb.PageControllerTest do
       )
     )
     |> Repo.insert!()
+  end
+
+  defp insert_admin_picker_data(count) do
+    suffix = System.unique_integer([:positive])
+
+    admin =
+      %User{
+        email: "zz-admin-picker-#{suffix}@example.test",
+        admin: true,
+        email_confirmed_at: DateTime.utc_now() |> DateTime.truncate(:second)
+      }
+      |> Repo.insert!()
+
+    users =
+      Enum.map(0..(count - 1), fn index ->
+        padded_index = String.pad_leading(Integer.to_string(index), 2, "0")
+
+        %User{
+          email: "picker-#{padded_index}-#{suffix}@example.test",
+          name: "Picker #{padded_index}"
+        }
+        |> Repo.insert!()
+      end)
+
+    {admin, users}
   end
 
   defp active_test_campaign do

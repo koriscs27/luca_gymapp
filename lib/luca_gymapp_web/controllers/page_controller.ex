@@ -9,6 +9,8 @@ defmodule LucaGymappWeb.PageController do
   alias LucaGymapp.SeasonPasses
   require Logger
 
+  @admin_user_page_size 20
+
   def home(conn, _params) do
     form = Phoenix.Component.to_form(%{"email" => "", "password" => ""}, as: :user)
     {conn, current_user} = current_user_from_session(conn)
@@ -33,7 +35,7 @@ defmodule LucaGymappWeb.PageController do
     )
   end
 
-  def berletek(conn, _params) do
+  def berletek(conn, params) do
     form = Phoenix.Component.to_form(%{"email" => "", "password" => ""}, as: :user)
     {conn, current_user} = current_user_from_session(conn)
     current_user_id = current_user && current_user.id
@@ -48,15 +50,25 @@ defmodule LucaGymappWeb.PageController do
         %{personal: nil, paros: nil, cross: nil, other: nil}
       end
 
-    admin_users =
+    admin_users_offset =
       if is_admin do
-        Accounts.list_users_for_admin_select()
+        params
+        |> Map.get("user_offset", "0")
+        |> normalized_admin_user_offset()
       else
-        []
+        0
+      end
+
+    {admin_users, admin_users_has_more?} =
+      if is_admin do
+        Accounts.paginate_users_for_admin_select(admin_users_offset, @admin_user_page_size)
+      else
+        {[], false}
       end
 
     admin_pass_options = Enum.map(season_passes, fn pass -> {pass.name, pass.type} end)
     admin_form = Phoenix.Component.to_form(%{}, as: :admin_purchase)
+    admin_users_range = admin_users_range(admin_users_offset, admin_users)
 
     render(conn, :berletek,
       form: form,
@@ -65,6 +77,12 @@ defmodule LucaGymappWeb.PageController do
       season_pass_categories: season_pass_categories,
       recent_passes: recent_passes,
       admin_users: admin_users,
+      admin_users_has_more: admin_users_has_more?,
+      admin_user_page_size: @admin_user_page_size,
+      admin_users_offset: admin_users_offset,
+      admin_users_previous_offset: max(admin_users_offset - @admin_user_page_size, 0),
+      admin_users_next_offset: admin_users_offset + @admin_user_page_size,
+      admin_users_range: admin_users_range,
       admin_pass_options: admin_pass_options,
       admin_form: admin_form,
       campaign_active: SeasonPasses.campaign_active?(),
@@ -260,7 +278,14 @@ defmodule LucaGymappWeb.PageController do
 
       base_date = Date.add(Date.utc_today(), week_offset * 7)
       {week_start, week_end} = Booking.week_range(base_date)
-      admin_users = Accounts.list_users_for_admin_select()
+
+      admin_users_offset =
+        selection_params
+        |> Map.get("user_offset", Map.get(params, "user_offset", "0"))
+        |> normalized_admin_user_offset()
+
+      {admin_users, admin_users_has_more?} =
+        Accounts.paginate_users_for_admin_select(admin_users_offset, @admin_user_page_size)
 
       selected_user_id =
         parse_optional_integer(admin_booking_selection_param(params, selection_params, "user_id"))
@@ -322,6 +347,7 @@ defmodule LucaGymappWeb.PageController do
           %{
             "week" => Integer.to_string(week_offset),
             "user_id" => selected_user_id && Integer.to_string(selected_user_id),
+            "user_offset" => Integer.to_string(admin_users_offset),
             "type" => selected_booking_type,
             "pass_id" => selected_pass_id
           },
@@ -340,6 +366,12 @@ defmodule LucaGymappWeb.PageController do
         admin_booking_create_form: admin_booking_create_form,
         admin_booking_selection_form: admin_booking_selection_form,
         admin_users: admin_users,
+        admin_users_has_more: admin_users_has_more?,
+        admin_user_page_size: @admin_user_page_size,
+        admin_users_offset: admin_users_offset,
+        admin_users_previous_offset: max(admin_users_offset - @admin_user_page_size, 0),
+        admin_users_next_offset: admin_users_offset + @admin_user_page_size,
+        admin_users_range: admin_users_range(admin_users_offset, admin_users),
         selected_admin_user_id: selected_user_id,
         selected_booking_type: selected_booking_type,
         selected_pass_id: selected_pass_id,
@@ -1235,6 +1267,22 @@ defmodule LucaGymappWeb.PageController do
 
   defp parse_optional_integer(value) when is_integer(value), do: value
   defp parse_optional_integer(_), do: nil
+
+  defp normalized_admin_user_offset(value) when is_binary(value) do
+    case Integer.parse(value) do
+      {offset, ""} when offset >= 0 -> offset
+      _ -> 0
+    end
+  end
+
+  defp normalized_admin_user_offset(value) when is_integer(value) and value >= 0, do: value
+  defp normalized_admin_user_offset(_), do: 0
+
+  defp admin_users_range(_offset, []), do: "0"
+
+  defp admin_users_range(offset, users) do
+    "#{offset + 1}-#{offset + length(users)}"
+  end
 
   defp selected_admin_user(nil), do: nil
   defp selected_admin_user(user_id), do: Accounts.get_user(user_id)
