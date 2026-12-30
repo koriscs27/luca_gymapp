@@ -10,9 +10,17 @@ WORKDIR /app
 
 RUN apt-get update -y && apt-get install -y \
   build-essential \
+  ca-certificates \
   git \
   curl \
+  && update-ca-certificates \
   && apt-get clean && rm -f /var/lib/apt/lists/*_*
+
+RUN mkdir -p _build \
+  && curl --fail --location --retry 5 \
+    https://github.com/tailwindlabs/tailwindcss/releases/download/v4.1.12/tailwindcss-linux-x64 \
+    --output _build/tailwind-linux-x64 \
+  && chmod +x _build/tailwind-linux-x64
 
 RUN mix local.hex --force && mix local.rebar --force
 
